@@ -1,10 +1,14 @@
 data_home: /lustre/fswork/projects/rech/lzs/uhq13gg/benchmark-allreduce
 
+# Only this benchmark's plots: benchopt's default objective_curve crashes on
+# metrics only some solvers log (comm_time), and the solvers run once anyway.
+plots: [communication_ratio, run_curves, metrics]
+
 plot_configs:
   Communication Ratio:
     plot_kind: communication_ratio
     scale: linear
-    display_method: both
+    communication_ratio_display_method: both
   Run Time:
     plot_kind: run_curves
     scale: semilog-x

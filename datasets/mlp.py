@@ -8,9 +8,13 @@ class MLPDataset:
         self.d = d
 
     def get_dataloader(self, batch_size):
+        # On the GPU: CPU randn of 2x12000x4000 floats per step dominated the timing.
+        # "cuda" is the current device, i.e. the rank's GPU set by the solver.
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+
         def get_batch():
             for _ in range(10000):
-                x = torch.randn(batch_size, self.d)
+                x = torch.randn(batch_size, self.d, device=device)
                 y = torch.randn_like(x)
                 yield x, y
         return get_batch()

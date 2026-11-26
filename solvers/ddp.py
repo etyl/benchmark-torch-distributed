@@ -2,8 +2,10 @@ from collections import defaultdict
 import time
 from benchopt import BaseSolver
 import os
+from functools import partial
 import torch
 import torch.distributed as dist
+from torch.distributed.algorithms.ddp_comm_hooks.debugging_hooks import noop_hook
 
 from benchmark_utils.dataset_utils import get_dataloader
 from benchmark_utils.batch_size_probe import get_max_batch_size
@@ -14,10 +16,11 @@ class Solver(BaseSolver):
     name = "ddp"
 
     parameters = {
-        "slurm_nodes": [2]
+        "slurm_nodes": [2],
+        "compile": [True],
+        "amp": [True],
+        "noop_comm": [False],
     }
-
-    requirements = ["pytorch:pytorch"]
 
     sampling_strategy = "run_once"
 
@@ -38,11 +41,17 @@ class Solver(BaseSolver):
             gradient_as_bucket_view=True,
             static_graph=True,
         )
+        if self.noop_comm:
+            model.register_comm_hook(None, noop_hook)  # must precede the first backward
         if self.local_batch_size == -1:
-            selected_batch_size = get_max_batch_size(model, self.dataset, self.device)
+            selected_batch_size = get_max_batch_size(model, self.dataset, self.device, amp=self.amp)
         else:
             selected_batch_size = self.local_batch_size
         dataloader = get_dataloader(self.dataset, batch_size=selected_batch_size)
+        # compile after the batch-size probe so its varying shapes do not trigger recompiles
+        if self.compile:
+            model = torch.compile(model)
+        amp = partial(torch.autocast, self.device.split(":")[0], dtype=torch.bfloat16, enabled=self.amp)
 
         use_cuda = self.device.startswith("cuda")
         if use_cuda:
@@ -56,7 +65,8 @@ class Solver(BaseSolver):
             optim.zero_grad()
 
             batch = [x.to(self.device, non_blocking=True) for x in batch]
-            loss, *_ = model(*batch)
+            with amp():
+                loss, *_ = model(*batch)
             loss.backward()
             optim.step()
             break
@@ -75,7 +85,8 @@ class Solver(BaseSolver):
                 optim.zero_grad()
 
                 batch = [x.to(self.device, non_blocking=True) for x in batch]
-                loss, *_ = model(*batch)
+                with amp():
+                    loss, *_ = model(*batch)
                 loss.backward()
 
                 optim.step()
@@ -88,9 +99,13 @@ class Solver(BaseSolver):
         if use_cuda:
             end_run.record()
             torch.cuda.synchronize()
-            self.logs["run_time"].append(start_run.elapsed_time(end_run)/1000)
+            run_time = start_run.elapsed_time(end_run)/1000
         else:
-            self.logs["run_time"].append(time.perf_counter() - t0_run)
+            run_time = time.perf_counter() - t0_run
+        # Without comm (noop_comm) ranks drift apart: the step is done when the slowest rank is.
+        run_time = torch.tensor(run_time, device=self.device)
+        dist.all_reduce(run_time, op=dist.ReduceOp.MAX)
+        self.logs["run_time"].append(run_time.item())
 
     def get_result(self):
         return dict(

@@ -11,10 +11,17 @@ dataset:
 solver:
   all-reduce:
     slurm_nodes: [1, 2, 4, 8]
+    compile: [True]
+    amp: [False]  # V100 has no native bf16
   all-reduce-nolock:
     slurm_nodes: [1, 2, 4, 8]
+    compile: [True]
+    amp: [False]  # V100 has no native bf16
   ddp:
     slurm_nodes: [1, 2, 4, 8]
+    compile: [True]
+    amp: [False]  # V100 has no native bf16
+    noop_comm: [False, True]
 
 parallel_config: configs/config_parallel_v100.yml
 n_repetitions: 10

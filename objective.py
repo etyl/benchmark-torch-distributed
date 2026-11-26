@@ -4,7 +4,9 @@ import copy
 
 class Objective(BaseObjective):
     name = "all-reduce"
-    min_benchopt_version = "1.8"
+    min_benchopt_version = "1.10"
+
+    requirements = ["pip::pytorch"]
 
     parameters = {
         "device": ["cpu"],

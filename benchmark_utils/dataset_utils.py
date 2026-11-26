@@ -14,5 +14,6 @@ def get_dataloader(dataset, batch_size):
         sampler=sampler,
         shuffle=False,
         num_workers=0,
+        drop_last=True,  # ragged last batch would recompile mid-timing
     )
     return dataloader

@@ -19,7 +19,7 @@ def _clear_probe_state(model, device):
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
 
-def _probe_batch_size(model, dataset, batch_size, device):
+def _probe_batch_size(model, dataset, batch_size, device, amp):
     ok = True
     try:
         probe_loader = DataLoader(
@@ -32,7 +32,8 @@ def _probe_batch_size(model, dataset, batch_size, device):
         batch = next(iter(probe_loader))
         batch = [x.to(device) for x in batch]
         model.zero_grad(set_to_none=True)
-        loss, *_ = model(*batch)
+        with torch.autocast(device.split(":")[0], dtype=torch.bfloat16, enabled=amp):
+            loss, *_ = model(*batch)
         loss.backward()
     except (RuntimeError, MemoryError) as err:
         if not _is_memory_error(err):
@@ -42,13 +43,13 @@ def _probe_batch_size(model, dataset, batch_size, device):
         _clear_probe_state(model, device)
     return ok
 
-def get_max_batch_size(model, dataset, device):
+def get_max_batch_size(model, dataset, device, amp=True):
     batch_size = 4
     last_valid = 0
 
     while True:
         print(f"Probing batch_size={batch_size+1} on rank {dist.get_rank()}")
-        batch_valid = _probe_batch_size(model, dataset, batch_size+1, device)
+        batch_valid = _probe_batch_size(model, dataset, batch_size+1, device, amp)
 
         if not batch_valid:
             break

@@ -15,30 +15,19 @@ class Plot(BasePlot):
         objective_column = f"objective_{metric}"
         plot_data = []
 
-        solvers = df['solver_name'].unique()
-        solver_params = [solver for solver in solvers if 'ddp' in solver]
-        total_solver_params = [solver for solver in solvers if 'ddp' in solver]
-        total_solver_params.sort(key=lambda s: int(s.split('slurm_nodes=')[1].split(']')[0]))
-
-        for solver in total_solver_params:
-            solver_params = solver.split('[')[1]
-            total_solvers = [s for s in solvers if solver_params in s]
-
-            for s in total_solvers:
-                solver_type = s.split('[')[0]
-                df_filtered = df[df['solver_name'] == s]
-                if objective_column not in df_filtered.columns:
-                    continue
-
-                y = df_filtered[objective_column].dropna().values.tolist()
-                if len(y) == 0:
-                    continue
-
-                plot_data.append({
-                    "y": y,
-                    "label": s,
-                    "color": self.get_style(solver_type)["color"],
-                })
+        if objective_column not in df.columns:
+            return plot_data
+        # slurm_nodes from its column: benchopt drops never-varying params from names
+        order = df.sort_values(["p_solver_slurm_nodes", "solver_name"])
+        for s in order['solver_name'].unique():
+            y = df[df['solver_name'] == s][objective_column].dropna().values.tolist()
+            if len(y) == 0:
+                continue
+            plot_data.append({
+                "y": y,
+                "label": s,
+                "color": self.get_style(s.split('[')[0])["color"],
+            })
 
         return plot_data
 

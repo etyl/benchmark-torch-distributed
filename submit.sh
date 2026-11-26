@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-#SBATCH --job-name=benchopt-torch
+#SBATCH --job-name=benchopt-ddp
 #
 #SBATCH --ntasks=1
 #SBATCH --nodes=1

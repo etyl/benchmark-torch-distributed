@@ -2,6 +2,7 @@ from collections import defaultdict
 import time
 from benchopt import BaseSolver
 import os
+from functools import partial
 import torch
 import torch.distributed as dist
 
@@ -14,10 +15,10 @@ class Solver(BaseSolver):
     name = "all-reduce-nolock"
 
     parameters = {
-        "slurm_nodes": [2]
+        "slurm_nodes": [2],
+        "compile": [True],
+        "amp": [True],
     }
-
-    requirements = ["pytorch:pytorch"]
 
     sampling_strategy = "run_once"
 
@@ -34,10 +35,14 @@ class Solver(BaseSolver):
         torch.cuda.set_device(local_rank)
         model = self.model.to(device=self.device)
         if self.local_batch_size == -1:
-            selected_batch_size = get_max_batch_size(model, self.dataset, self.device)
+            selected_batch_size = get_max_batch_size(model, self.dataset, self.device, amp=self.amp)
         else:
             selected_batch_size = self.local_batch_size
         dataloader = get_dataloader(self.dataset, batch_size=selected_batch_size)
+        # compile after the batch-size probe so its varying shapes do not trigger recompiles
+        if self.compile:
+            model = torch.compile(model)
+        amp = partial(torch.autocast, self.device.split(":")[0], dtype=torch.bfloat16, enabled=self.amp)
 
         use_cuda = self.device.startswith("cuda")
         if use_cuda:
@@ -53,7 +58,8 @@ class Solver(BaseSolver):
             optim.zero_grad()
 
             batch = [x.to(self.device, non_blocking=True) for x in batch]
-            loss, *_ = model(*batch)
+            with amp():
+                loss, *_ = model(*batch)
             loss.backward()
 
             with torch.no_grad():
@@ -79,7 +85,8 @@ class Solver(BaseSolver):
                 optim.zero_grad()
 
                 batch = [x.to(self.device, non_blocking=True) for x in batch]
-                loss, *_ = model(*batch)
+                with amp():
+                    loss, *_ = model(*batch)
                 loss.backward()
 
                 with torch.no_grad():

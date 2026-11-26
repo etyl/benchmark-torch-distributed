@@ -1,0 +1,28 @@
+objective:
+  all-reduce:
+    device: "cuda"
+    local_batch_size: [32]
+
+dataset:
+  nanogpt:
+    n_chunks: 4
+    model: [gpt2-medium]
+
+solver:
+  all-reduce:
+    slurm_nodes: [1, 2, 4, 8]
+    compile: [True, False]  # False: compile weakens DDP comm overlap
+    amp: [True]
+  all-reduce-nolock:
+    slurm_nodes: [1, 2, 4, 8]
+    compile: [True, False]  # False: compile weakens DDP comm overlap
+    amp: [True]
+  ddp:
+    slurm_nodes: [1, 2, 4, 8]
+    compile: [True, False]  # False: compile weakens DDP comm overlap
+    amp: [True]
+    noop_comm: [False, True]
+
+parallel_config: configs/config_parallel_h100.yml
+n_repetitions: 3
+timeout: 100000

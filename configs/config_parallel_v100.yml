@@ -1,15 +1,18 @@
 backend: submitit
-slurm_time: 00:20:00
+group_by: [objective]
+slurm_time: "02:00:00"  # quoted: unquoted YAML turns it into an int, which submitit reads as seconds
 slurm_stderr_to_stdout: True
 slurm_additional_parameters:
   partition: gpu_p13
-  tasks-per-node: 1
+  tasks-per-node: 4  # one process per GPU (WORLD_SIZE = SLURM_NTASKS)
   gpus-per-node: 4
   cpus-per-gpu: 10
-  qos: qos_gpu-t3
+  qos: qos_gpu-t3  # dev caps a user at 32 GPUs: an 8-node job alone fills it
   account: lzs@v100
 slurm_setup:  # sbatch script commands added before the main job
+  - module purge
   - module load pytorch-gpu
+  - export TORCHINDUCTOR_CACHE_DIR=$SCRATCH/inductor_cache
 
   # 1. Extract the IP address of the master node
   - nodes=( $( scontrol show hostnames $SLURM_JOB_NODELIST ) )
@@ -19,5 +22,3 @@ slurm_setup:  # sbatch script commands added before the main job
   # 2. Export environment variables needed for PyTorch DDP
   - export MASTER_ADDR=$head_node
   - export MASTER_PORT=$(shuf -i 20000-65000 -n 1)  # random port
-  - export NCCL_DEBUG=INFO
-  - export NCCL_DEBUG_SUBSYS=INIT,TUNING

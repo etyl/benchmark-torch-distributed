@@ -136,19 +136,36 @@ class Dataset(BaseDataset):
     name = "nanogpt"
     parameters = {
         'n_chunks': [4],
+        'model': ['gpt2'],
+    }
+
+    # GPT-2 family shapes (n_layer, n_head, n_embd), as in nanoGPT / llm.c
+    SIZES = {
+        'gpt2': (12, 12, 768),          # 124M
+        'gpt2-medium': (24, 16, 1024),  # 350M
+        'gpt2-large': (36, 20, 1280),   # 774M
+        'gpt2-xl': (48, 25, 1600),      # 1558M
     }
 
     # List of packages needed to run the dataset. See the corresponding
     # section in objective.py
     requirements = ["huggingface_hub"]
 
+    # Downloaded shards do not depend on the seed.
+    prepare_cache_ignore = ("base_seed", "model")
+
+    def prepare(self):
+        download_data(get_data_path("fineweb10B"), n_chunks=self.n_chunks)
+
     def get_data(self):
         data_dir = get_data_path("fineweb10B")
-        download_data(data_dir, n_chunks=self.n_chunks)
+        # ponytail: no-op when shards exist, keeps runs working without prepare
+        self.prepare()
 
         # from scratch (random weights)
+        n_layer, n_head, n_embd = self.SIZES[self.model]
         config = GPTConfig(
-            vocab_size=50304, n_layer=12, n_head=12, n_embd=768,
+            vocab_size=50304, n_layer=n_layer, n_head=n_head, n_embd=n_embd,
             # max_seq_len=4*64*1024 - This is for Rotary Positional Embedding
         )
 

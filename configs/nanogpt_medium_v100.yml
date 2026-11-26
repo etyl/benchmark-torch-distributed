@@ -1,0 +1,28 @@
+objective:
+  all-reduce:
+    device: "cuda"
+    local_batch_size: [4]  # largest that trains on a 16GB V100 (fp32, Adam): 13.1 GiB peak
+
+dataset:
+  nanogpt:
+    n_chunks: 4
+    model: [gpt2-medium]
+
+solver:
+  all-reduce:
+    slurm_nodes: [1, 2, 4, 8]
+    compile: [True, False]
+    amp: [False]  # V100 has no native bf16
+  all-reduce-nolock:
+    slurm_nodes: [1, 2, 4, 8]
+    compile: [True, False]
+    amp: [False]  # V100 has no native bf16
+  ddp:
+    slurm_nodes: [1, 2, 4, 8]
+    compile: [True, False]
+    amp: [False]  # V100 has no native bf16
+    noop_comm: [False, True]
+
+parallel_config: configs/config_parallel_v100.yml
+n_repetitions: 3
+timeout: 100000

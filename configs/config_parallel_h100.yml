@@ -1,17 +1,23 @@
 backend: submitit
-slurm_time: 00:20:00
+group_by: [objective]
+slurm_time: "02:00:00"  # quoted: unquoted YAML turns it into an int, which submitit reads as seconds
 slurm_stderr_to_stdout: True
 slurm_additional_parameters:
   partition: gpu_p6
-  tasks-per-node: 1
+  tasks-per-node: 4  # one process per GPU (WORLD_SIZE = SLURM_NTASKS)
   gpus-per-node: 4
   cpus-per-gpu: 20
   account: lzs@h100
   constraint: h100
+  qos: qos_gpu_h100-t3  # dev qos queue was saturated
+# submitit runs jobs with the *driver's* python: launch `benchopt run` after
+# `module load arch/h100 pytorch-gpu`, else the job mixes the default 2.8 python
+# with CUDA 13 libs, torch fails to import and benchopt reports get_data -> None.
 slurm_setup:  # sbatch script commands added before the main job
   - module purge
   - module load arch/h100
   - module load pytorch-gpu
+  - export TORCHINDUCTOR_CACHE_DIR=$SCRATCH/inductor_cache
 
   # 1. Extract the IP address of the master node
   - nodes=( $( scontrol show hostnames $SLURM_JOB_NODELIST ) )

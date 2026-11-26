@@ -1,30 +1,23 @@
 from benchopt import BaseDataset
-from benchopt.config import get_data_path
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.utils.data import Dataset as TorchDataset
-
-from torchvision import transforms
-from torchvision.datasets import Food101
-
 import timm
 
 
-_IMAGENET_MEAN = (0.485, 0.456, 0.406)
-_IMAGENET_STD = (0.229, 0.224, 0.225)
-
-
-class Food101Dataset:
-    def __init__(self, root, train=True, image_size=224, download=True):
-        pass
+class ConvDataset:
+    def __init__(self, image_size):
+        self.image_size = image_size
 
     def get_dataloader(self, batch_size):
+        # On the GPU, like mlp: CPU randn + copy each step distorted the timings.
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+
         def get_batch():
             for _ in range(10000):
-                x = torch.randn(batch_size, 3, 224, 224)
-                y = torch.randn(batch_size, 101)
+                x = torch.randn(batch_size, 3, self.image_size, self.image_size, device=device)
+                y = torch.randn(batch_size, 101, device=device)
                 yield x, y
         return get_batch()
 
@@ -50,14 +43,10 @@ class Dataset(BaseDataset):
         "image_size": [224],
     }
 
-    requirements = ["timm", "torchvision"]
+    requirements = ["pip::timm", "pip::torchvision"]
 
     def get_data(self):
-        data_dir = get_data_path("food101")
-        dataset = Food101Dataset(
-            root=data_dir, train=True,
-            image_size=self.image_size, download=True,
-        )
+        dataset = ConvDataset(image_size=self.image_size)
         model = ConvNeXtV2Wrapper(
             variant=self.variant, num_classes=101,
         )

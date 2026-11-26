@@ -1,6 +1,10 @@
 import os
 
+import sympy.physics.units  # noqa: F401
 import torch.distributed as dist
+
+# ponytail: inductor otherwise lazily imports sympy.physics mid-compile, which crashed
+# with "sympy has no attribute 'external'"; eager import is a workaround, root cause unknown
 
 
 def setup_distributed(device):
